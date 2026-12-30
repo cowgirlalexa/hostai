@@ -1,6 +1,6 @@
 # Proxmox Ollama Host Installer — 13900H / 285HX / HX PRO 370
 
-Version **1.4.0**. A menu-driven installation, diagnostics, reversible CPU-policy selection, and Ollama CPU/Vulkan inference profile tool for a **fresh Proxmox VE 9.3 (Debian 13 Trixie)** installation. Designed to run **Ollama directly on the Proxmox host**, not in a VM. This does **not** perform Intel iGPU passthrough, SR-IOV setup, or host BIOS changes.
+Version **1.4.1**. CPU detection reads `/proc/cpuinfo` first and falls back to `lscpu`, avoiding false `detected CPU: unknown` warnings on supported hosts. A menu-driven installation, diagnostics, reversible CPU-policy selection, and Ollama CPU/Vulkan inference profile tool for a **fresh Proxmox VE 9.3 (Debian 13 Trixie)** installation. Designed to run **Ollama directly on the Proxmox host**, not in a VM. This does **not** perform Intel iGPU passthrough, SR-IOV setup, or host BIOS changes.
 
 ## Hardware profiles
 
