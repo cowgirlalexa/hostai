@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# HostAI v2: zero-cache Ollama benchmark. JSONL output contains JSON records only.
+set -Eeuo pipefail
+MODEL=''; BACKEND='unknown'; THREADS=6; REPEATS=3; CTX=8192; TOKENS=256; PROMPT=''; OUT=''
+usage(){ echo 'Usage: hostai-benchmark --model TAG [--backend LABEL] [--threads N] [--repeat N] [--ctx N] [--prompt PATH] [--output PATH]'; exit 2; }
+while (($#)); do
+  (($# >= 2)) || usage
+  case "$1" in
+    --model) MODEL="$2";; --backend) BACKEND="$2";; --threads) THREADS="$2";;
+    --repeat) REPEATS="$2";; --ctx) CTX="$2";; --prompt) PROMPT="$2";;
+    --output) OUT="$2";; *) usage ;;
+  esac
+  shift 2
+done
+[[ -n "$MODEL" && "$MODEL" =~ ^[A-Za-z0-9][A-Za-z0-9_.:/-]*$ ]] || usage
+for n in "$THREADS" "$REPEATS" "$CTX"; do [[ "$n" =~ ^[1-9][0-9]*$ ]] || usage; done
+command -v jq >/dev/null && command -v curl >/dev/null || { echo 'Requires jq and curl' >&2; exit 1; }
+if [[ -n "$PROMPT" ]]; then
+  [[ -r "$PROMPT" ]] || { echo "Prompt not readable: $PROMPT" >&2; exit 1; }
+  PROMPT_TEXT="$(cat "$PROMPT")"
+else
+  PARA='Proxmox host status: The kernel, cpufreq policy, machine types, bridge configuration, PCI topology, integrated GPU, kernel scheduler, storage IO, memory pressure, networking, and HA automation tool calls must be assessed. Answer the final request precisely with prioritized operational recommendations, distinguishing measurement from hypothesis. '
+  PROMPT_TEXT=''; for ((i=0;i<52;i++)); do PROMPT_TEXT+="$PARA"; done
+  PROMPT_TEXT+=$'\nSummarize the top technical risks in five short numbered points.'
+fi
+BASE=http://127.0.0.1:11434
+printf 'Model=%s backend-label=%s threads=%s bytes=%s\n' "$MODEL" "$BACKEND" "$THREADS" "${#PROMPT_TEXT}" >&2
+payload="$(jq -nc --arg m "$MODEL" '{model:$m,keep_alive:0}')"
+curl -fsS --max-time 60 -H 'Content-Type: application/json' -d "$payload" "$BASE/api/generate" >/dev/null
+# Clear any prior results only after setup checks pass.
+if [[ -n "$OUT" ]]; then : > "$OUT"; fi
+for ((run=1;run<=REPEATS;run++)); do
+  printf '=== run %d / %d ===\n' "$run" "$REPEATS" >&2
+  payload="$(jq -nc --arg m "$MODEL" --arg p "$PROMPT_TEXT" --argjson t "$THREADS" --argjson c "$CTX" --argjson o "$TOKENS" '{model:$m,prompt:$p,stream:false,think:false,keep_alive:0,options:{num_thread:$t,num_ctx:$c,num_predict:$o,temperature:0,seed:42}}')"
+  response="$(curl -fsS --max-time 600 -H 'Content-Type: application/json' -d "$payload" "$BASE/api/generate")"
+  result="$(jq -nc --arg b "$BACKEND" --arg m "$MODEL" --argjson r "$run" --argjson d "$response" '{backend_label:$b,model:$m,run:$r,prompt_tokens:($d.prompt_eval_count//0),cached_prompt_tokens:($d.prompt_eval_cached_count//null),prompt_tps:(if ($d.prompt_eval_duration//0)>0 then (($d.prompt_eval_count//0)*1e9/$d.prompt_eval_duration) else null end),generation_tokens:($d.eval_count//0),generation_tps:(if ($d.eval_duration//0)>0 then (($d.eval_count//0)*1e9/$d.eval_duration) else null end),load_s:(($d.load_duration//0)/1e9),total_s:(($d.total_duration//0)/1e9),done_reason:($d.done_reason//null),error:($d.error//null)}')"
+  printf '%s\n' "$result"
+  [[ -z "$OUT" ]] || printf '%s\n' "$result" >> "$OUT"
+done

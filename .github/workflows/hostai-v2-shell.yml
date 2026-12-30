@@ -1,0 +1,23 @@
+name: HostAI v2 shell validation
+on:
+  pull_request:
+    paths:
+      - 'install.sh'
+      - 'lib/**'
+      - 'bin/**'
+      - 'tests/**'
+      - '.github/workflows/hostai-v2-shell.yml'
+  push:
+    branches: [feature/hostai-v2]
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash parse and smoke checks
+        run: bash tests/smoke.sh
+      - name: ShellCheck (syntax/errors enforced)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck -s bash -S error install.sh lib/*.sh bin/hostai-benchmark
