@@ -3,7 +3,7 @@
 # Requires root and an Internet connection. Does not modify Proxmox network interfaces, firewall rules, VMs, or Proxmox repositories except optional Debian backports.
 set -Eeuo pipefail
 IFS=$'\n\t'
-VERSION="1.4.2"
+VERSION="1.4.3"
 CONF=/etc/ollama-host-profile.conf
 OVERRIDE=/etc/systemd/system/ollama.service.d/90-host-profile.conf
 POWER_SERVICE=/etc/systemd/system/ollama-host-cpu-policy.service
@@ -626,7 +626,8 @@ printf 'Model: %s\nBackend label: %s\nInput bytes: %s\n' "$MODEL" "$BACKEND" "${
 # Unload first so every run is genuinely uncached. All benchmark calls include keep_alive:0.
 curl -fsS --max-time 30 -H 'Content-Type: application/json' "$BASE/api/generate" -d "$(jq -nc --arg m "$MODEL" '{model:$m,keep_alive:0}')" >/dev/null 2>&1 || true
 for ((run=1;run<=RUNS;run++)); do
- echo "===== $BACKEND RUN $run ====="
+ # Progress belongs on stderr so --output contains JSONL only.
+ echo "===== $BACKEND RUN $run =====" >&2
  payload="$(jq -nc --arg m "$MODEL" --arg p "$PROMPT_TEXT" --argjson t "$THREADS" --argjson c "$NUM_CTX" --argjson o "$MAX_TOKENS" '{model:$m,prompt:$p,stream:false,think:false,keep_alive:0,options:{num_thread:$t,num_ctx:$c,num_predict:$o,temperature:0,seed:42}}')"
  response="$(curl -fsS --max-time 600 -H 'Content-Type: application/json' "$BASE/api/generate" -d "$payload")"
  jq -nc --arg b "$BACKEND" --arg m "$MODEL" --argjson r "$run" --argjson d "$response" '{backend:$b,model:$m,run:$r,prompt_tokens:($d.prompt_eval_count//0),cached_prompt_tokens:($d.prompt_eval_cached_count//null),prompt_tps:(if ($d.prompt_eval_duration//0)>0 then (($d.prompt_eval_count//0)*1e9/$d.prompt_eval_duration) else null end),generation_tokens:($d.eval_count//0),generation_tps:(if ($d.eval_duration//0)>0 then (($d.eval_count//0)*1e9/$d.eval_duration) else null end),load_s:(($d.load_duration//0)/1e9),total_s:(($d.total_duration//0)/1e9),done_reason:($d.done_reason//null),error:($d.error//null)}'
