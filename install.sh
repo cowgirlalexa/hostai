@@ -43,11 +43,13 @@ MENU
   done
 }
 main() {
+  case "${1:-}" in
+    --help|-h) printf 'HostAI v%s: sudo bash install.sh [--inspect|--help]\n' "$VERSION"; return 0 ;;
+  esac
   need_root
   detect_platform
   case "${1:-}" in
     --inspect) inspect_host ;;
-    --help|-h) printf 'HostAI v%s: sudo bash install.sh [--inspect|--help]\n' "$VERSION" ;;
     '') main_menu ;;
     *) die "Unknown option: $1" ;;
   esac
