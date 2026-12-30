@@ -1,6 +1,6 @@
 # Proxmox Ollama Host Installer — 13900H / 285HX / HX PRO 370
 
-Version **1.4.2**. **Safety hotfix:** Debian GPU firmware packages (including `firmware-intel-graphics` and `firmware-amd-graphics`) are never installed by this tool because they can conflict with Proxmox `pve-firmware`, leading APT to propose removing `proxmox-ve` and the kernel metapackages. All managed APT installs are pre-simulated and use `--no-remove`. CPU detection reads `/proc/cpuinfo` first and falls back to `lscpu`, avoiding false `detected CPU: unknown` warnings on supported hosts. A menu-driven installation, diagnostics, reversible CPU-policy selection, and Ollama CPU/Vulkan inference profile tool for a **fresh Proxmox VE 9.3 (Debian 13 Trixie)** installation. Designed to run **Ollama directly on the Proxmox host**, not in a VM. This does **not** perform Intel iGPU passthrough, SR-IOV setup, or host BIOS changes.
+Version **1.4.3**. **Safety hotfix:** Debian GPU firmware packages (including `firmware-intel-graphics` and `firmware-amd-graphics`) are never installed by this tool because they can conflict with Proxmox `pve-firmware`, leading APT to propose removing `proxmox-ve` and the kernel metapackages. All managed APT installs are pre-simulated and use `--no-remove`. CPU detection reads `/proc/cpuinfo` first and falls back to `lscpu`, avoiding false `detected CPU: unknown` warnings on supported hosts. A menu-driven installation, diagnostics, reversible CPU-policy selection, and Ollama CPU/Vulkan inference profile tool for a **fresh Proxmox VE 9.3 (Debian 13 Trixie)** installation. Designed to run **Ollama directly on the Proxmox host**, not in a VM. This does **not** perform Intel iGPU passthrough, SR-IOV setup, or host BIOS changes.
 
 ## Hardware profiles
 
@@ -171,3 +171,7 @@ Debian GPU firmware packages such as `firmware-intel-graphics` require the Debia
 ## Proxmox firmware safety
 
 **Never install `firmware-intel-graphics` or `firmware-amd-graphics` using this installer on Proxmox.** Proxmox supplies graphics firmware via `pve-firmware`; the standard Debian packages can cause APT to attempt removing the `proxmox-ve`, `proxmox-default-kernel`, `proxmox-kernel-*`, and `pve-firmware` packages. The Proxmox APT protection hook should stop such a transaction. Do **not** create `/please-remove-proxmox-ve`. If a transaction was blocked, first verify installed Proxmox packages before proceeding. The Intel `i915` GPU may already run Mesa ANV Vulkan without installing Debian firmware packages.
+
+## Benchmark JSON Lines output
+
+Since v1.4.3, `ollama-host-benchmark --output result.jsonl` writes only JSON objects to the output file; human-readable run progress is printed to stderr. If using an earlier version, recover measurements with `grep '^{' old.jsonl > old-clean.jsonl` before processing with `jq -s`. Use installer menu 6 to reinstall the updated benchmark helper after pulling repository changes.
