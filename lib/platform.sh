@@ -4,7 +4,7 @@ detect_platform() {
   local id='' ver='' os=''; [[ -r /etc/os-release ]] && os="$(cat /etc/os-release)"
   id="$(. /etc/os-release 2>/dev/null; printf '%s' "$ID")" || true
   ver="$(. /etc/os-release 2>/dev/null; printf '%s' "$VERSION_ID")" || true
-  if command -v pveversion >/dev/null 2>&1 && [[ -r /etc/pve/.version ]]; then
+  if command -v pveversion >/dev/null 2>&1 && [[ "$id" == debian ]]; then
     PLATFORM=proxmox
   elif [[ "$id" == ubuntu ]]; then
     PLATFORM=ubuntu
