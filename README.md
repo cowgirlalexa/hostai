@@ -24,4 +24,4 @@ bash install-ollama-proxmox.sh
 
 **Security:** Ollama's native API has no built-in authentication. Only expose it to trusted networks and restrict access using firewall rules or a suitable authenticated reverse proxy.
 
-**Status:** Initial release v1.4.1. Script syntax validated; real-device installation and Intel Iris Xe Vulkan offloading still require verification.
+**Status:** Initial release v1.4.2. Script syntax validated; real-device installation and Intel Iris Xe Vulkan offloading still require verification.
