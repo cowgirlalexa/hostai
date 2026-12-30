@@ -3,7 +3,7 @@
 # Requires root and an Internet connection. Does not modify Proxmox network interfaces, firewall rules, VMs, or Proxmox repositories except optional Debian backports.
 set -Eeuo pipefail
 IFS=$'\n\t'
-VERSION="1.4.1"
+VERSION="1.4.2"
 CONF=/etc/ollama-host-profile.conf
 OVERRIDE=/etc/systemd/system/ollama.service.d/90-host-profile.conf
 POWER_SERVICE=/etc/systemd/system/ollama-host-cpu-policy.service
@@ -108,20 +108,49 @@ select_profile(){
  echo "Profile=$PROFILE backend=$BACKEND threads=$THREADS policy=$CPU_GOV/$CPU_EPP model=$MODEL"
  confirm 'Apply this profile?' || return 1
 }
+# Never install Debian GPU firmware packages on a Proxmox host: they may
+# conflict with pve-firmware and cause APT to propose removing proxmox-ve.
+# Every managed APT installation is simulated first and --no-remove is enforced.
+safe_apt_install(){
+ local arg sim status=0
+ for arg in "$@"; do
+  case "$arg" in
+   firmware-intel-graphics|firmware-amd-graphics|firmware-linux*|firmware-misc-nonfree)
+    warn "Refusing Debian firmware package $arg: use Proxmox pve-firmware instead."
+    return 1 ;;
+  esac
+ done
+ sim="$(mktemp)"
+ if ! apt-get -s --no-remove install "$@" >"$sim" 2>&1; then
+  cat "$sim" >&2
+  rm -f "$sim"
+  warn 'APT simulation failed; installation cancelled.'
+  return 1
+ fi
+ if grep -Eq '^Remv ' "$sim"; then
+  cat "$sim" >&2
+  rm -f "$sim"
+  warn 'APT simulation proposes package removal; installation cancelled.'
+  return 1
+ fi
+ if grep -Eq '^Inst (proxmox-ve|pve-manager|pve-firmware|proxmox-default-kernel|proxmox-kernel|pve-kernel)([[:space:]]|$)' "$sim"; then
+  cat "$sim" >&2
+  rm -f "$sim"
+  warn 'APT simulation proposes modifying protected Proxmox packages; installation cancelled.'
+  return 1
+ fi
+ rm -f "$sim"
+ DEBIAN_FRONTEND=noninteractive apt-get --no-remove install -y "$@"
+}
 apt_dependencies(){
  info 'Installing diagnostic and benchmark utilities (without changing Proxmox repos)'
  apt-get update
- DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl jq pciutils util-linux vulkan-tools mesa-vulkan-drivers
+ safe_apt_install ca-certificates curl jq pciutils util-linux vulkan-tools mesa-vulkan-drivers || return 1
+ # Proxmox already supplies graphics firmware through pve-firmware.
+ # Debian firmware-intel-graphics and firmware-amd-graphics are intentionally
+ # NOT offered: they can conflict with pve-firmware and Proxmox meta-packages.
  if [[ "$BACKEND" == vulkan ]]; then
-  local fw=''
-  [[ "$PROFILE" == intel13900-* ]] && fw=firmware-intel-graphics
-  [[ "$PROFILE" == amd370-* ]] && fw=firmware-amd-graphics
-  if [[ -n "$fw" ]]; then
-   if apt-cache show "$fw" >/dev/null 2>&1; then
-    echo "Firmware package $fw is available. It may require non-free-firmware repository component."
-    if confirm "Install $fw?"; then apt-get install -y "$fw" || warn "$fw installation failed; check firmware components and kernel logs."; fi
-   else warn "No package metadata for $fw; check Debian non-free-firmware component if Vulkan fails."; fi
-  fi
+  info 'GPU firmware: retaining Proxmox pve-firmware; Debian firmware packages will not be installed.'
  fi
 }
 ensure_backports(){
@@ -165,7 +194,7 @@ mesa_upgrade(){
  echo 'Current versions:'; apt-cache policy mesa-vulkan-drivers | head -25
  if ! apt-cache policy mesa-vulkan-drivers | grep -q trixie-backports; then ensure_backports || return; fi
  local sim; sim="$(mktemp)"
- if ! apt-get -s install -t trixie-backports mesa-vulkan-drivers | tee "$sim"; then rm -f "$sim"; fail 'Simulation failed'; fi
+ if ! apt-get -s --no-remove install -t trixie-backports mesa-vulkan-drivers | tee "$sim"; then rm -f "$sim"; fail 'Simulation failed'; fi
  echo '--- Proposed package actions ---'; grep -E '^(Inst|Remv|Conf)' "$sim" || true
  if grep -q '^Remv ' "$sim"; then warn 'Simulation contains removals. Refusing automated upgrade.'; rm -f "$sim"; return 1; fi
  if grep -E '^Inst (proxmox-ve|pve-manager|qemu-server|pve-kernel|proxmox-kernel)' "$sim"; then
@@ -173,7 +202,7 @@ mesa_upgrade(){
  fi
  rm -f "$sim"
  if confirm 'Simulation has no removals or core Proxmox upgrades. Install Mesa from backports?'; then
-  apt-get install -t trixie-backports mesa-vulkan-drivers
+  safe_apt_install -t trixie-backports mesa-vulkan-drivers
   info 'Restart Ollama after driver update; reboot not required for userspace Mesa changes.'
  fi
 }
