@@ -3,7 +3,7 @@
 # Requires root and an Internet connection. Does not modify Proxmox network interfaces, firewall rules, VMs, or Proxmox repositories except optional Debian backports.
 set -Eeuo pipefail
 IFS=$'\n\t'
-VERSION="1.4.0"
+VERSION="1.4.1"
 CONF=/etc/ollama-host-profile.conf
 OVERRIDE=/etc/systemd/system/ollama.service.d/90-host-profile.conf
 POWER_SERVICE=/etc/systemd/system/ollama-host-cpu-policy.service
@@ -30,7 +30,18 @@ preflight(){
  if ! command -v pveversion >/dev/null; then warn 'Proxmox pveversion not found. This tool targets PVE 9.x / Debian 13.'; fi
  mkdir -p "$LOGDIR"
 }
-detected_cpu(){ lscpu -J 2>/dev/null | sed -n '/Model name/s/.*"data": "\([^"]*\)".*/\1/p' | head -1 || true; }
+detected_cpu(){
+  local detected=''
+  # /proc/cpuinfo works consistently on both Proxmox hosts and Debian guests.
+  if [[ -r /proc/cpuinfo ]]; then
+    detected="$(awk -F: '/^model name[[:space:]]*:/ {sub(/^[[:space:]]+/, "", $2); print $2; exit}' /proc/cpuinfo)" || true
+  fi
+  # Use the standard human-readable lscpu output as a fallback.
+  if [[ -z "$detected" ]] && command -v lscpu >/dev/null 2>&1; then
+    detected="$(LC_ALL=C lscpu 2>/dev/null | awk -F: '/^Model name[[:space:]]*:/ {sub(/^[[:space:]]+/, "", $2); print $2; exit}')" || true
+  fi
+  printf '%s\n' "$detected"
+}
 show_hardware(){
  echo '=== Detected host ==='
  pveversion 2>/dev/null | head -1 || true
